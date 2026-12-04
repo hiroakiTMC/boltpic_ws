@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,8 @@ class BoltDetection:
     y1_px: float
     x2_px: float
     y2_px: float
+    # 画像座標系（x 右・y 下）での長軸角 [rad]、範囲 [-pi/2, pi/2)。不明な場合は None
+    axis_angle_rad: float | None = None
 
     @property
     def center_x_px(self) -> float:
@@ -49,6 +52,33 @@ def normalize_string_list(values: Sequence[str] | None) -> list[str]:
     return [item.strip() for item in values if item and item.strip()]
 
 
+def estimate_axis_angle_rad(
+    polygon_px: np.ndarray | Sequence[Sequence[float]] | None,
+    min_aspect_ratio: float,
+) -> float | None:
+    """マスク輪郭の面積モーメント（主軸）から長軸角 [rad] を求める（細長くない場合は None）."""
+    if polygon_px is None:
+        return None
+    points = np.asarray(polygon_px, dtype=np.float32).reshape(-1, 2)
+    if len(points) < 3 or not np.all(np.isfinite(points)):
+        return None
+    # 最小外接矩形はボルト頭部の張り出しに影響されるため、面積の主軸を用いる
+    moments = cv2.moments(points)
+    if moments['m00'] <= 0.0:
+        return None
+    mu20 = moments['mu20'] / moments['m00']
+    mu02 = moments['mu02'] / moments['m00']
+    mu11 = moments['mu11'] / moments['m00']
+    spread = math.hypot(mu20 - mu02, 2.0 * mu11)
+    major = 0.5 * (mu20 + mu02 + spread)
+    minor = 0.5 * (mu20 + mu02 - spread)
+    if minor <= 0.0 or math.sqrt(major / minor) < min_aspect_ratio:
+        return None
+    angle_rad = 0.5 * math.atan2(2.0 * mu11, mu20 - mu02)
+    # 長軸は向きを持たないため [-pi/2, pi/2) に正規化する
+    return (angle_rad + math.pi / 2.0) % math.pi - math.pi / 2.0
+
+
 def parse_yolo_boxes(
     xyxy_list: Sequence[Sequence[float]],
     conf_list: Sequence[float],
@@ -61,6 +91,8 @@ def parse_yolo_boxes(
     image_width_px: int = 0,
     image_height_px: int = 0,
     output_class_name: str = '',
+    polygons_px: Sequence[np.ndarray | None] | None = None,
+    min_axis_aspect_ratio: float = 1.5,
 ) -> list[BoltDetection]:
     """推論出力のバウンディングボックス配列をフィルタ・整形し、信頼度降順で返す."""
     allowed_classes = {name.lower() for name in normalize_string_list(target_classes)}
@@ -68,7 +100,11 @@ def parse_yolo_boxes(
     image_area_px2 = float(image_width_px * image_height_px)
     detections: list[BoltDetection] = []
 
-    for xyxy, conf_raw, cls_raw in zip(xyxy_list, conf_list, cls_id_list):
+    polygons = list(polygons_px) if polygons_px is not None else [None] * len(xyxy_list)
+    if len(polygons) != len(xyxy_list):
+        polygons = [None] * len(xyxy_list)
+
+    for xyxy, conf_raw, cls_raw, polygon in zip(xyxy_list, conf_list, cls_id_list, polygons):
         confidence = float(conf_raw)
         if confidence < confidence_threshold:
             continue
@@ -103,6 +139,7 @@ def parse_yolo_boxes(
                 y1_px=y1_px,
                 x2_px=x2_px,
                 y2_px=y2_px,
+                axis_angle_rad=estimate_axis_angle_rad(polygon, min_axis_aspect_ratio),
             )
         )
 
@@ -117,6 +154,7 @@ def extract_detections_from_ultralytics_result(
     min_box_size_px: float = 0.0,
     max_box_area_ratio: float = 1.0,
     output_class_name: str = '',
+    min_axis_aspect_ratio: float = 1.5,
 ) -> list[BoltDetection]:
     """Ultralytics の単一推論結果オブジェクトから BoltDetection リストを抽出する."""
     boxes = getattr(result, 'boxes', None)
@@ -131,6 +169,8 @@ def extract_detections_from_ultralytics_result(
     xyxy_list = boxes.xyxy.cpu().tolist()
     conf_list = boxes.conf.cpu().tolist()
     cls_id_list = boxes.cls.cpu().tolist()
+    masks = getattr(result, 'masks', None)
+    polygons_px = list(masks.xy) if masks is not None else None
 
     return parse_yolo_boxes(
         xyxy_list=xyxy_list,
@@ -144,6 +184,8 @@ def extract_detections_from_ultralytics_result(
         image_width_px=image_width_px,
         image_height_px=image_height_px,
         output_class_name=output_class_name,
+        polygons_px=polygons_px,
+        min_axis_aspect_ratio=min_axis_aspect_ratio,
     )
 
 
@@ -219,6 +261,19 @@ def draw_detections(
 
         cv2.rectangle(annotated, pt1, pt2, box_color_bgr, 2)
         cv2.circle(annotated, center, 4, center_color_bgr, -1)
+        if det.axis_angle_rad is not None:
+            half_px = 0.5 * math.hypot(det.width_px, det.height_px)
+            offset = (
+                int(round(half_px * math.cos(det.axis_angle_rad))),
+                int(round(half_px * math.sin(det.axis_angle_rad))),
+            )
+            cv2.line(
+                annotated,
+                (center[0] - offset[0], center[1] - offset[1]),
+                (center[0] + offset[0], center[1] + offset[1]),
+                (255, 120, 0),
+                2,
+            )
 
         label = f'#{idx} {det.class_name} {det.confidence:.2f}'
         (text_w_px, text_h_px), baseline_px = cv2.getTextSize(

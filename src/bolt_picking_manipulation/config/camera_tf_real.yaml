@@ -1,0 +1,6 @@
+# camera_extrinsic_calibration で求めたオンハンドカメラの取付姿勢
+# 再投影誤差 RMS 149.93 px、作業面上の最大誤差 10150.3 mm
+camera_tf_publisher:
+  ros__parameters:
+    mount_xyz_m: [12.26064, 3.23930, 23.16972]
+    mount_rpy_rad: [-0.17381, -0.57695, -2.33337]

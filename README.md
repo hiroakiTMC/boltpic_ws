@@ -21,6 +21,7 @@ boltpic_ws/
 └── src/
     ├── bolt_picking_sim/   # Gazebo シミュレーションパッケージ（自作）
     ├── bolt_picking_vision/ # カメラ取得・YOLO 検出パッケージ（自作）
+    ├── bolt_picking_manipulation/ # 座標変換・ピッキングパッケージ（自作）
     └── magician_ros2/      # Dobot Magician パッケージ（vcs import で取得）
 ```
 

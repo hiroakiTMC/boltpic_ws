@@ -217,7 +217,7 @@
 
   <!-- 平行リンク機構のピッチ補正用仮想リンク -->
   <link name="${prefix}_link_virtual">
-    <xacro:box_inertial mass_kg="0.02" x_m="0.01" y_m="0.01" z_m="0.01"/>
+    <xacro:box_inertial mass_kg="0.05" x_m="0.05" y_m="0.05" z_m="0.05"/>
   </link>
 
   <!-- Gazebo DART 物理エンジンは mimic 制約未対応のため、JointPositionController で直接同期制御する -->
@@ -282,9 +282,9 @@
     <dynamics damping="0.2" friction="0.05"/>
   </joint>
 
-  <!-- 2指グリッパ左爪 -->
+  <!-- 2指グリッパ左爪（衝突形状は閉位置で内面が中心 y=0 に接し、全開で 27mm 開く） -->
   <link name="${prefix}_link_gripper_jaw_left">
-    <xacro:box_inertial mass_kg="0.02" x_m="0.015" y_m="0.01" z_m="0.045" origin_xyz="0 0.01 -0.06"/>
+    <xacro:box_inertial mass_kg="0.02" x_m="0.015" y_m="0.01" z_m="0.045" origin_xyz="0 0.004 -0.06"/>
     <visual>
       <origin xyz="${gripper_visual_x_m} -0.0009 ${gripper_visual_z_m}" rpy="0 0 0"/>
       <geometry>
@@ -292,7 +292,7 @@
       </geometry>
     </visual>
     <collision>
-      <origin xyz="0 0.01 -0.06" rpy="0 0 0"/>
+      <origin xyz="0 0.004 -0.06" rpy="0 0 0"/>
       <geometry>
         <box size="0.012 0.008 0.045"/>
       </geometry>
@@ -310,7 +310,7 @@
 
   <!-- 2指グリッパ右爪 -->
   <link name="${prefix}_link_gripper_jaw_right">
-    <xacro:box_inertial mass_kg="0.02" x_m="0.015" y_m="0.01" z_m="0.045" origin_xyz="0 -0.01 -0.06"/>
+    <xacro:box_inertial mass_kg="0.02" x_m="0.015" y_m="0.01" z_m="0.045" origin_xyz="0 -0.004 -0.06"/>
     <visual>
       <origin xyz="${gripper_visual_x_m} 0.0009 ${gripper_visual_z_m}" rpy="0 0 0"/>
       <geometry>
@@ -318,7 +318,7 @@
       </geometry>
     </visual>
     <collision>
-      <origin xyz="0 -0.01 -0.06" rpy="0 0 0"/>
+      <origin xyz="0 -0.004 -0.06" rpy="0 0 0"/>
       <geometry>
         <box size="0.012 0.008 0.045"/>
       </geometry>
@@ -428,6 +428,16 @@
     <preserveFixedJoint>true</preserveFixedJoint>
   </gazebo>
 
+  <!-- 把持したボルトが滑り落ちにくいよう、指の摩擦係数を上げる -->
+  <gazebo reference="${prefix}_link_gripper_jaw_left">
+    <mu1>1.5</mu1>
+    <mu2>1.5</mu2>
+  </gazebo>
+  <gazebo reference="${prefix}_link_gripper_jaw_right">
+    <mu1>1.5</mu1>
+    <mu2>1.5</mu2>
+  </gazebo>
+
   <!-- Gazebo 表示用ブラケットマテリアル -->
   <gazebo reference="camera_bracket_link">
     <visual>
@@ -481,13 +491,16 @@
   </gazebo>
 
   <!-- 各関節の位置制御コントローラ -->
+  <!-- 1 ms ステップでは D ゲインが下流リンクの慣性に対して大きいと発振するため、小さく設定している -->
   <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_1" p_gain="120.0" i_gain="5.0" d_gain="12.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_2" p_gain="180.0" i_gain="15.0" d_gain="16.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_3" p_gain="160.0" i_gain="12.0" d_gain="14.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_1" p_gain="120.0" i_gain="8.0" d_gain="10.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_2" p_gain="120.0" i_gain="8.0" d_gain="10.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_4" p_gain="40.0" i_gain="2.0" d_gain="4.0" cmd_limit="50.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_l" p_gain="60.0" i_gain="2.0" d_gain="5.0" cmd_limit="20.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_r" p_gain="60.0" i_gain="2.0" d_gain="5.0" cmd_limit="20.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_2" p_gain="180.0" i_gain="15.0" d_gain="4.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_3" p_gain="160.0" i_gain="12.0" d_gain="2.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_1" p_gain="10.0" i_gain="1.0" d_gain="0.005"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_2" p_gain="10.0" i_gain="1.0" d_gain="0.05"/>
+  <!-- joint_4 は慣性が小さく D が大きいと発振するため、D を小さくし I で定常偏差（許容 1.5 deg）を除く -->
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_4" p_gain="20.0" i_gain="5.0" d_gain="0.01" cmd_limit="50.0"/>
+  <!-- 指はボルトを持ち上げても滑らない把持力（数 N）を出せるゲインにする -->
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_l" p_gain="400.0" i_gain="20.0" d_gain="2.0" cmd_limit="20.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_r" p_gain="400.0" i_gain="20.0" d_gain="2.0" cmd_limit="20.0"/>
 
 </robot>

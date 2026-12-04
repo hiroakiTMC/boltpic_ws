@@ -1,0 +1,23 @@
+# 実機用。【要実測】の値は README の手順で測定して設定すること
+grasp_pose_estimator:
+  ros__parameters:
+    detections_topic: "/bolt_detector/detections"
+    camera_info_topic: "/camera/color/camera_info"
+    candidates_topic: "/grasp_pose_estimator/grasp_candidates"
+    # 把持候補を表す座標系（Dobot の TCP 座標と同じ magician_base_link、単位は m で配信）
+    base_frame: "magician_base_link"
+    # RealSense 自身の TF と衝突しないよう、camera_tf_publisher が配信するフレームを使う
+    camera_frame: "onhand_camera_optical_frame"
+    class_id: "bolt"
+    # YOLOE の信頼度は低め（0.03〜0.3）のため低く設定し、誤検出は pick_executor の範囲判定で除く
+    min_confidence: 0.03
+    # 【要実測】magician_base_link 基準の作業面（ケース底面）の高さ。pick_executor_real.yaml と同じ値にする
+    work_surface_z_mm: -129.3
+    # 検出中心の視線を交差させる平面の、作業面からの高さ（ボルト上面付近）
+    projection_height_mm: 4.0
+    # 画像上の長軸角をロボット座標へ変換するとき、中心から軸方向に取る点までの距離
+    axis_projection_step_px: 10.0
+    # 実機は TCP の配信が 20 Hz のため、画像時刻の TF がそろうまで長めに待つ
+    tf_timeout_s: 0.5
+    # 短いボルトなど向きが判定できない検出も、手先を回さない向き（放射方向）で候補にする
+    allow_unknown_axis: true

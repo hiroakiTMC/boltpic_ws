@@ -1,5 +1,6 @@
 """YOLO ボルト検出ロジックおよびパラメータ YAML の単体テスト."""
 
+import math
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -7,6 +8,7 @@ from types import SimpleNamespace
 from bolt_picking_vision.bolt_detector_utils import (
     BoltDetection,
     draw_detections,
+    estimate_axis_angle_rad,
     load_yolo_model,
     normalize_string_list,
     parse_yolo_boxes,
@@ -77,6 +79,36 @@ def test_parse_yolo_boxes_filters_and_sorts_detections() -> None:
     )
     assert len(unified) == 1
     assert unified[0].class_name == 'bolt'
+
+
+def test_axis_angle_from_mask_polygon() -> None:
+    """マスク輪郭の長軸角を求め、細長くない輪郭は向き不明とする."""
+    # 画像上で右下がり 30 度に伸びる 40x8 px の矩形
+    angle_rad = math.radians(30.0)
+    axis = np.array([math.cos(angle_rad), math.sin(angle_rad)])
+    normal = np.array([-axis[1], axis[0]])
+    center = np.array([100.0, 100.0])
+    polygon = np.array([
+        center + sx * 20.0 * axis + sy * 4.0 * normal
+        for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+    ])
+    assert estimate_axis_angle_rad(polygon, 1.5) == pytest.approx(angle_rad, abs=1e-3)
+    assert estimate_axis_angle_rad(polygon[::-1], 1.5) == pytest.approx(angle_rad, abs=1e-3)
+    square = np.array([[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]])
+    assert estimate_axis_angle_rad(square, 1.5) is None
+    assert estimate_axis_angle_rad(None, 1.5) is None
+
+    vertical = np.array([[0.0, 0.0], [6.0, 0.0], [6.0, 40.0], [0.0, 40.0]])
+    detections = parse_yolo_boxes(
+        xyxy_list=[[0.0, 0.0, 6.0, 40.0], [50.0, 50.0, 60.0, 60.0]],
+        conf_list=[0.9, 0.8],
+        cls_id_list=[0, 0],
+        names_map={0: 'bolt'},
+        confidence_threshold=0.1,
+        polygons_px=[vertical, None],
+    )
+    assert abs(detections[0].axis_angle_rad) == pytest.approx(math.pi / 2.0)
+    assert detections[1].axis_angle_rad is None
 
 
 def test_draw_and_save_detections_image(tmp_path: Path) -> None:

@@ -113,6 +113,11 @@ def generate_launch_description() -> LaunchDescription:
         default_value='-1',
         description='ランダムボルト生成の乱数シード（-1 で毎回ランダム）',
     )
+    spawner_config_arg = DeclareLaunchArgument(
+        'spawner_config',
+        default_value=default_spawner_config,
+        description='ボルトケース・ボルトのスポーン設定 YAML（把持用は bolt_spawner_pick.yaml）',
+    )
 
     set_gz_resource_path = SetEnvironmentVariable(
         name='GZ_SIM_RESOURCE_PATH',
@@ -206,7 +211,7 @@ def generate_launch_description() -> LaunchDescription:
         output='screen',
         condition=IfCondition(LaunchConfiguration('spawn_bolts')),
         parameters=[
-            default_spawner_config,
+            LaunchConfiguration('spawner_config'),
             {
                 'use_sim_time': ParameterValue(
                     LaunchConfiguration('use_sim_time'), value_type=bool
@@ -229,6 +234,7 @@ def generate_launch_description() -> LaunchDescription:
         spawn_yaw_arg,
         spawn_bolts_arg,
         bolt_seed_arg,
+        spawner_config_arg,
         set_gz_resource_path,
         gz_sim_launch,
         robot_state_publisher_node,

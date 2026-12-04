@@ -12,7 +12,8 @@ bolt_detector:
       # 将来カスタム学習モデルへ差し替える場合は model_path を変更し text_prompts を [""] にする
       model_path: "package://bolt_picking_vision/models/yoloe-11s-seg.pt"
       text_prompts: ["small metal object", "metal bolt", "screw"]
-      confidence_threshold: 0.10
+      # 白いボルトは 0.05 前後になることがあるため低めに設定する（新規選択の閾値は制御側で管理）
+      confidence_threshold: 0.03
       iou_threshold: 0.45
       image_size_px: 640
       device: "cpu"
@@ -22,6 +23,9 @@ bolt_detector:
       output_class_name: "bolt"
       min_box_size_px: 8.0
       max_box_area_ratio: 0.25
+      # マスク主軸の長短比がこの値未満なら向き不明（theta=NaN）とする
+      # （頭の大きい短いボルトで約 1.45、直立に近いボルトで約 1.25）
+      min_axis_aspect_ratio: 1.3
 
     output:
       save_detection_image: false

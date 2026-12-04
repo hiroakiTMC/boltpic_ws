@@ -1,0 +1,71 @@
+visual_alignment:
+  ros__parameters:
+    use_sim_time: true
+    detections_topic: "/bolt_detector/detections"
+    # YOLO が対象を見失ったフレームでは、この画像上で直前の見え方（テンプレート）を探して追跡する
+    image_topic: "/camera/color/image_raw"
+    template_tracking: true
+    # 照合スコア（正規化相互相関）の下限。update 以上なら見え方を更新する
+    template_min_score: 0.6
+    template_update_score: 0.8
+    # 最良と次点のスコア差がこれ未満なら、似た物体と区別できないとして使わない
+    template_ambiguity_margin: 0.05
+    template_min_size_px: 16
+    # YOLO の結果がテンプレート位置からこれ以上離れる場合は隣のボルトとみなす
+    template_max_disagreement_px: 20.0
+    tcp_topic: "/dobot_TCP"
+    joint_states_topic: "/joint_states"
+    action_name: "/PTP_action"
+    gripper_service_name: "/dobot_gripper_service"
+    # XY 追従の前にグリッパを開き、指によるボルトの隠れを減らす
+    open_gripper: true
+    # XY 位置合わせ後、ボルト長軸に指の向き（グリッパ X 軸）を合わせる
+    align_rotation: true
+    rotation_tolerance_deg: 3.0
+    # 検出のぶれを抑えるため、静止後に平均するフレーム数
+    observation_samples: 3
+    # 指の向きとボルト長軸のずれを補正する角度（実験で確認すること）
+    grip_axis_offset_deg: 0.0
+    r_min_deg: -140.0
+    r_max_deg: 140.0
+    target_x_px: 320.0
+    target_y_px: 240.0
+    # 新しく対象を選ぶときの信頼度。追跡中は予測位置の近くに限り tracking_min_confidence まで許容する
+    min_confidence: 0.10
+    tracking_min_confidence: 0.03
+    # 検出が途切れても、この時間内に見つかれば追跡を続ける
+    lost_target_timeout_s: 3.0
+    # XY 追従中に見失ったとき、直前の位置へ戻って再試行する回数
+    max_lost_recoveries: 2
+    # 目標画素と追跡中のボルトを重ねたデバッグ画像（rqt_image_view で確認する）
+    debug_image_input_topic: "/bolt_detector/debug_image"
+    debug_image_output_topic: "/visual_alignment/debug_image"
+    initial_selection_radius_px: 200.0
+    tracking_radius_px: 60.0
+    ambiguity_margin_px: 12.0
+    calibration_step_mm: 6.0
+    calibration_min_motion_mm: 2.0
+    calibration_min_shift_px: 2.0
+    calibration_return_tolerance_mm: 3.0
+    calibration_return_tolerance_px: 12.0
+    alignment_tolerance_px: 12.0
+    alignment_gain: 0.4
+    max_step_mm: 5.0
+    max_total_offset_mm: 60.0
+    max_alignment_steps: 20
+    workspace_x_min_mm: 110.0
+    workspace_x_max_mm: 230.0
+    workspace_y_min_mm: -100.0
+    workspace_y_max_mm: 100.0
+    observation_z_min_mm: 110.0
+    observation_z_max_mm: 170.0
+    motion_velocity_ratio: 0.05
+    motion_acceleration_ratio: 0.05
+    still_joint_range_rad: 0.005
+    settle_time_s: 1.0
+    data_timeout_s: 5.0
+    max_data_age_s: 2.0
+    max_future_stamp_s: 0.2
+    clock_timeout_s: 3.0
+    action_timeout_s: 25.0
+    cancel_timeout_s: 5.0

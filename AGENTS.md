@@ -28,6 +28,7 @@ boltpic_ws/
     └ src/ # パッケージのソースコードを格納するフォルダ
         ├ bolt_picking_sim/ # Gazebo シミュレーションパッケージ（自作）
         ├ bolt_picking_vision/ # RealSense カメラ取得・YOLO 検出パッケージ（自作）
+        ├ bolt_picking_manipulation/ # 画像→ロボット座標変換・ピッキングパッケージ（自作）
         └ magician_ros2/ # Dobot Magician に必要なパッケージ（外部リポジトリ）
 ```
 ### 編集対象外・自動生成ファイル
@@ -104,7 +105,7 @@ source ./install/setup.bash
 
 ### テスト
 ```bash
-colcon test --packages-select bolt_picking_sim bolt_picking_vision
+colcon test --packages-select bolt_picking_sim bolt_picking_vision bolt_picking_manipulation
 colcon test-result --verbose
 ```
 
@@ -127,6 +128,13 @@ ros2 launch bolt_picking_vision bolt_detector.launch.py \
   use_sim_time:=true \
   save_detection_image:=true \
   save_image_path:="$PWD/outputs/bolt_detection_result.png"
+
+# 4. ピッキング（シミュレータ）。1 はケースを奥に置く把持用設定で起動しておく
+#    ros2 launch bolt_picking_sim dobot_sim.launch.py \
+#      spawner_config:="$(ros2 pkg prefix bolt_picking_sim)/share/bolt_picking_sim/config/bolt_spawner_pick.yaml"
+ros2 launch bolt_picking_manipulation grasp_pose_estimator.launch.py
+ros2 run bolt_picking_manipulation pick_executor --ros-args \
+  --params-file "$PWD/src/bolt_picking_manipulation/config/pick_executor.yaml"
 ```
 
 ## 4. コーディング規約・設計方針
@@ -190,7 +198,8 @@ ros2 launch bolt_picking_vision bolt_detector.launch.py \
 - YOLOの信頼度閾値、カメラキャリブレーション値、ピッキング高さ、待機姿勢などの設定値はコード内に直書きせず、ROS パラメータ + YAML（`config/`）で管理する
 
 #### 座標変換の扱い
-- ワークの高さは固定とする前提で、オンハンドカメラ（カメラ座標系）→ ロボットベース座標系への変換はカメラの XY 方向のみスケール変換を行い、Z（高さ）は固定値（パラメータ管理）を使用する
+- ワークの高さは固定とする前提で、Z（高さ）は固定値（パラメータ管理）を使用する
+- カメラはグリッパが見えるよう傾けて取り付けているため、XY の単純なスケール変換ではなく、撮影時刻の TF とカメラ内部パラメータから求めた視線と固定高さの水平面との交点を使う（`bolt_picking_manipulation/grasp_geometry_utils.py`）
 
 #### 異常系・安全面の設計方針
 - 以下の異常を検知した場合は、エラーを出力して安全に停止する

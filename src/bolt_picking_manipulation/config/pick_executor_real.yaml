@@ -1,0 +1,76 @@
+# 実機用。【要実測】の値は README の手順で測定して設定すること
+# まず hover_only: true（把持せず真上で止まる）で位置を確認し、問題がなければ false にする
+pick_executor:
+  ros__parameters:
+    use_sim_time: false
+    candidates_topic: "/grasp_pose_estimator/grasp_candidates"
+    joint_states_topic: "/joint_states"
+    action_name: "/PTP_action"
+    gripper_service_name: "/dobot_gripper_service"
+    # 実機で動かす設定。開始時に REAL の入力を求める
+    require_simulator: false
+    # 空気圧グリッパは指の位置を計測できないため、次の観測でボルトが残っていないかで判定する
+    grasp_check_mode: "vision"
+    grasp_check_radius_mm: 10.0
+    # 搬送中に把持力を保つため、コンプレッサーを動かし続ける（正常終了時に停止する）
+    keep_compressor_running: true
+    # 確認モード: 把持せず、指先を作業面から hover_tip_height_mm 上の真上に hover_wait_s 止める
+    hover_only: true
+    hover_tip_height_mm: 20.0
+    hover_wait_s: 5.0
+    simulator_node_name: "dobot_sim_controller"
+    # ボルトケース全体を撮影する観測姿勢 [x_mm, y_mm, z_mm, r_deg]（TCP 座標）
+    # bolt_spawner_pick.yaml のケース（中心 x=0.26 m）を撮影する。スポーナーの画角判定と一致させること
+    observation_pose: [230.0, 0.0, 120.0, 0.0]
+    # TCP（link_4 原点）からグリッパ中心軸までの半径方向距離、指先までの下向き距離
+    # 【要実測】
+    tool_offset_mm: 60.0
+    finger_tip_offset_z_mm: 82.5
+    # magician_base_link 基準の作業面（ケース底面）の高さ
+    # 【要実測】grasp_pose_estimator_real.yaml と同じ値にする
+    work_surface_z_mm: -129.3
+    # 把持時の指先の高さ（作業面から）と、把持位置の真上で待機する高さ
+    grasp_tip_height_mm: 2.0
+    approach_height_mm: 50.0
+    # 【要実測】置き場所（グリッパ中心軸の位置）と、離すときの指先の高さ（作業面から）
+    place_gripper_x_mm: 120.0
+    place_gripper_y_mm: 150.0
+    place_tip_height_mm: 30.0
+    # 【要実測】指の向きとボルト長軸のずれの補正
+    grip_axis_offset_deg: 0.0
+    r_min_deg: -140.0
+    r_max_deg: 140.0
+    min_confidence: 0.03
+    # 【要実測】開いた指先が入ってよい範囲（実際のケース内側から 2 mm 程度の余裕をとる）
+    grasp_area_x_min_mm: 217.0
+    grasp_area_x_max_mm: 303.0
+    grasp_area_y_min_mm: -68.0
+    grasp_area_y_max_mm: 68.0
+    # 把持高さでグリッパ中心軸が届く、ロボット中心からの距離（作業面の高さが変わると変わる。要確認）
+    grasp_radius_min_mm: 212.0
+    grasp_radius_max_mm: 330.0
+    # 【要実測】開いた指の外側端までの距離（指の開き幅の半分 + 指の厚さ）
+    jaw_half_span_mm: 21.5
+    # 指のボルト長軸方向の幅の半分（斜めのボルトで指の角が壁にかからないか判定する）
+    jaw_half_width_mm: 6.0
+    # 壁際のボルトは、指が壁にかからないよう把持点を開閉方向へ最大この距離ずらす
+    # （指の開き 27 mm の半分 13.5 mm から、M10 の軸半径 5 mm と余裕を引いた値）
+    max_grasp_shift_mm: 7.0
+    # 他のボルトとこれ以上離れた候補を優先する（指が隣のボルトに当たりにくくする）
+    min_neighbor_distance_mm: 25.0
+    # grasp_check_mode: jaw の場合のみ使用
+    jaw_joint_name: "magician_joint_prismatic_l"
+    min_grasped_jaw_opening_mm: 1.0
+    max_picks: 10
+    max_consecutive_failures: 2
+    # 実機では低速から始める
+    travel_velocity_ratio: 0.2
+    travel_acceleration_ratio: 0.2
+    approach_velocity_ratio: 0.05
+    approach_acceleration_ratio: 0.05
+    still_joint_range_rad: 0.005
+    settle_time_s: 1.0
+    gripper_settle_s: 1.0
+    data_timeout_s: 10.0
+    action_timeout_s: 30.0
+    cancel_timeout_s: 5.0
