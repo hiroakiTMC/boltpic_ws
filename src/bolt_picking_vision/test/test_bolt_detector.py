@@ -1,5 +1,6 @@
 """YOLO ボルト検出ロジックおよびパラメータ YAML の単体テスト."""
 
+import math
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -7,6 +8,7 @@ from types import SimpleNamespace
 from bolt_picking_vision.bolt_detector_utils import (
     BoltDetection,
     draw_detections,
+    extract_detections_from_ultralytics_result,
     load_yolo_model,
     normalize_string_list,
     parse_yolo_boxes,
@@ -77,6 +79,54 @@ def test_parse_yolo_boxes_filters_and_sorts_detections() -> None:
     )
     assert len(unified) == 1
     assert unified[0].class_name == 'bolt'
+
+
+def test_extract_obb_long_axis_and_filtering() -> None:
+    """OBB の幅・高さが入れ替わっても長軸を得られることを確認する."""
+    class Tensor:
+        def __init__(self, value):
+            self.value = value
+
+        def cpu(self):
+            return self
+
+        def tolist(self):
+            return self.value
+
+    class OBB:
+        xywhr = Tensor([[100, 100, 10, 40, 0], [200, 200, 30, 10, 0.25]])
+        conf = Tensor([0.9, 0.2])
+        cls = Tensor([0, 0])
+
+        def __len__(self):
+            return 2
+
+    result = SimpleNamespace(obb=OBB(), orig_shape=(480, 640), names={0: 'bolt'})
+    detections = extract_detections_from_ultralytics_result(result, 0.5)
+    assert len(detections) == 1
+    det = detections[0]
+    assert (det.center_x_px, det.center_y_px, det.width_px, det.height_px) == (
+        100.0, 100.0, 40.0, 10.0,
+    )
+    assert det.angle_rad == pytest.approx(math.pi / 2)
+    with pytest.raises(ValueError, match='OBB'):
+        extract_detections_from_ultralytics_result(SimpleNamespace(obb=None), 0.5)
+
+
+def test_obb_detection_message_keeps_orientation() -> None:
+    """OBB 角度・サイズを Detection2D に渡す."""
+    pytest.importorskip('rclpy')
+    from bolt_picking_vision.bolt_detector_node import BoltDetectorNode
+    from std_msgs.msg import Header
+
+    det = BoltDetection('bolt', 0.9, 80.0, 95.0, 120.0, 105.0, math.pi / 4)
+    msg = BoltDetectorNode._build_detection_array_msg(None, Header(), [det])
+    bbox = msg.detections[0].bbox
+    assert bbox.center.position.x == pytest.approx(100.0)
+    assert bbox.center.position.y == pytest.approx(100.0)
+    assert bbox.center.theta == pytest.approx(math.pi / 4)
+    assert bbox.size_x == pytest.approx(40.0)
+    assert bbox.size_y == pytest.approx(10.0)
 
 
 def test_draw_and_save_detections_image(tmp_path: Path) -> None:

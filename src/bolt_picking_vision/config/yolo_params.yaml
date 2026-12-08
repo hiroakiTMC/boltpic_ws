@@ -11,7 +11,7 @@ bolt_detector:
       # パッケージ内 models/ 配下を package:// 形式で参照（cd 不要）
       # 将来カスタム学習モデルへ差し替える場合は model_path を変更し text_prompts を [""] にする
       # model_path: "package://bolt_picking_vision/models/yoloe-11s-seg.pt"
-      model_path: "/home/tmc/intern/yolo_ws/YOLODataset/runs/bolt_train-3/weights/best.pt"
+      model_path: "package://bolt_picking_vision/models/bolt_obb.pt"
       text_prompts: ["small metal object", "metal bolt", "screw"]
       confidence_threshold: 0.2
       iou_threshold: 0.45

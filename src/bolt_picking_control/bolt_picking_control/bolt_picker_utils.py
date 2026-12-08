@@ -72,6 +72,8 @@ class PickAndPlaceConfig:
     fixed_pick_z_m: float = 0.004
     pick_approach_offset_z_m: float = 0.060
     pick_r_deg: float = 0.0
+    use_detected_angle: bool = False
+    pick_angle_offset_deg: float = 0.0
     place_x_root_m: float = 0.120
     place_y_root_m: float = -0.180
     place_z_root_m: float = 0.020
@@ -315,6 +317,37 @@ def select_target_bolt(
     raise ValueError(f'未対応のターゲット選択戦略です: {strategy}')
 
 
+def compute_pick_rotation_deg(
+    x_m: float,
+    y_m: float,
+    quaternion_xyzw: tuple[float, float, float, float],
+    offset_deg: float,
+    reference_deg: float,
+    kinematics: RobotKinematicsConfig,
+) -> float | None:
+    """ボルト長軸から 180 度対称性と第 4 軸可動範囲を考慮した R 角を求める."""
+    values = (x_m, y_m, *quaternion_xyzw, offset_deg, reference_deg,
+              kinematics.axis_4_min_deg, kinematics.axis_4_max_deg)
+    if not all(math.isfinite(value) for value in values) or math.hypot(x_m, y_m) < 1e-6:
+        return None
+    qx, qy, qz, qw = quaternion_xyzw
+    norm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+    if norm < 1e-6:
+        return None
+    qx, qy, qz, qw = (value / norm for value in (qx, qy, qz, qw))
+    yaw_rad = math.atan2(
+        2.0 * (qw * qz + qx * qy),
+        1.0 - 2.0 * (qy * qy + qz * qz),
+    )
+    raw_deg = math.degrees(yaw_rad - math.atan2(y_m, x_m)) + offset_deg
+    min_k = math.ceil((kinematics.axis_4_min_deg - raw_deg) / 180.0)
+    max_k = math.floor((kinematics.axis_4_max_deg - raw_deg) / 180.0)
+    if min_k > max_k:
+        return None
+    k = max(min_k, min(max_k, round((reference_deg - raw_deg) / 180.0)))
+    return raw_deg + 180.0 * k
+
+
 def build_capture_step(
     config: PickAndPlaceConfig,
     kinematics: RobotKinematicsConfig = RobotKinematicsConfig(),
@@ -413,7 +446,8 @@ def build_pick_and_place_steps(
         x_root_m=bolt_root_m.x_m,
         y_root_m=bolt_root_m.y_m,
         z_root_m=pick_approach_z_root_m,
-        r_deg=config.pick_r_deg,
+        # r_deg=config.pick_r_deg,
+        r_deg=bolt_root_m.r_deg if config.use_detected_angle else config.pick_r_deg,
         motion_type=config.transit_motion_type,
         velocity_ratio=config.transit_velocity_ratio,
         acceleration_ratio=config.transit_acceleration_ratio,
@@ -428,7 +462,8 @@ def build_pick_and_place_steps(
         x_root_m=bolt_root_m.x_m,
         y_root_m=bolt_root_m.y_m,
         z_root_m=pick_z_root_m,
-        r_deg=config.pick_r_deg,
+        # r_deg=config.pick_r_deg,
+        r_deg=bolt_root_m.r_deg if config.use_detected_angle else config.pick_r_deg,
         motion_type=config.linear_motion_type,
         velocity_ratio=config.approach_velocity_ratio,
         acceleration_ratio=config.approach_acceleration_ratio,
@@ -443,7 +478,8 @@ def build_pick_and_place_steps(
         x_root_m=bolt_root_m.x_m,
         y_root_m=bolt_root_m.y_m,
         z_root_m=pick_approach_z_root_m,
-        r_deg=config.pick_r_deg,
+        # r_deg=config.pick_r_deg,
+        r_deg=bolt_root_m.r_deg if config.use_detected_angle else config.pick_r_deg,
         motion_type=config.linear_motion_type,
         velocity_ratio=config.approach_velocity_ratio,
         acceleration_ratio=config.approach_acceleration_ratio,

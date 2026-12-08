@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ class BoltDetection:
     y1_px: float
     x2_px: float
     y2_px: float
+    angle_rad: float | None = None
 
     @property
     def center_x_px(self) -> float:
@@ -119,8 +121,10 @@ def extract_detections_from_ultralytics_result(
     output_class_name: str = '',
 ) -> list[BoltDetection]:
     """Ultralytics の単一推論結果オブジェクトから BoltDetection リストを抽出する."""
-    boxes = getattr(result, 'boxes', None)
-    if boxes is None or len(boxes) == 0:
+    boxes = getattr(result, 'obb', None)
+    if boxes is None:
+        raise ValueError('OBB 推論結果がありません。OBB モデルを指定してください')
+    if len(boxes) == 0:
         return []
 
     orig_shape = getattr(result, 'orig_shape', None)
@@ -128,23 +132,47 @@ def extract_detections_from_ultralytics_result(
     image_width_px = int(orig_shape[1]) if orig_shape and len(orig_shape) >= 2 else 0
 
     names_map = getattr(result, 'names', {}) or {}
-    xyxy_list = boxes.xyxy.cpu().tolist()
     conf_list = boxes.conf.cpu().tolist()
     cls_id_list = boxes.cls.cpu().tolist()
+    xywhr_list = boxes.xywhr.cpu().tolist()
 
-    return parse_yolo_boxes(
-        xyxy_list=xyxy_list,
-        conf_list=conf_list,
-        cls_id_list=cls_id_list,
-        names_map=names_map,
-        confidence_threshold=confidence_threshold,
-        target_classes=target_classes,
-        min_box_size_px=min_box_size_px,
-        max_box_area_ratio=max_box_area_ratio,
-        image_width_px=image_width_px,
-        image_height_px=image_height_px,
-        output_class_name=output_class_name,
-    )
+    if not (len(xywhr_list) == len(conf_list) == len(cls_id_list)):
+        raise ValueError('OBB 推論結果の配列長が一致しません')
+    allowed_classes = {name.lower() for name in normalize_string_list(target_classes)}
+    image_area_px2 = float(image_width_px * image_height_px)
+    detections: list[BoltDetection] = []
+    for xywhr, conf_raw, cls_raw in zip(xywhr_list, conf_list, cls_id_list):
+        if len(xywhr) != 5:
+            raise ValueError('OBB の座標が不正です')
+        cx, cy, width, height, angle = (float(value) for value in xywhr)
+        confidence = float(conf_raw)
+        if not all(math.isfinite(v) for v in (cx, cy, width, height, angle, confidence)):
+            raise ValueError('OBB に非有限値が含まれています')
+        if width <= 0.0 or height <= 0.0:
+            raise ValueError('OBB の幅または高さが不正です')
+        class_name = str(names_map.get(int(cls_raw), str(int(cls_raw))))
+        if confidence < confidence_threshold or (
+            allowed_classes and class_name.lower() not in allowed_classes
+        ):
+            continue
+        if width < height:
+            width, height = height, width
+            angle += math.pi / 2.0
+        if height < min_box_size_px:
+            continue
+        if image_area_px2 > 0.0 and width * height / image_area_px2 > max_box_area_ratio:
+            continue
+        detections.append(BoltDetection(
+            class_name=output_class_name.strip() or class_name,
+            confidence=confidence,
+            x1_px=cx - width / 2.0,
+            y1_px=cy - height / 2.0,
+            x2_px=cx + width / 2.0,
+            y2_px=cy + height / 2.0,
+            angle_rad=angle,
+        ))
+    detections.sort(key=lambda det: det.confidence, reverse=True)
+    return detections
 
 
 def resolve_model_path(model_path: str) -> Path:
@@ -217,7 +245,16 @@ def draw_detections(
         pt2 = (int(round(det.x2_px)), int(round(det.y2_px)))
         center = (int(round(det.center_x_px)), int(round(det.center_y_px)))
 
-        cv2.rectangle(annotated, pt1, pt2, box_color_bgr, 2)
+        if det.angle_rad is None:
+            cv2.rectangle(annotated, pt1, pt2, box_color_bgr, 2)
+        else:
+            rect = (
+                (det.center_x_px, det.center_y_px),
+                (det.width_px, det.height_px),
+                math.degrees(det.angle_rad),
+            )
+            points = cv2.boxPoints(rect).astype(np.int32)
+            cv2.polylines(annotated, [points], True, box_color_bgr, 2)
         cv2.circle(annotated, center, 4, center_color_bgr, -1)
 
         label = f'#{idx} {det.class_name} {det.confidence:.2f}'

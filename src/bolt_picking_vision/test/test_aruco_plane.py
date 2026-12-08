@@ -15,6 +15,8 @@ from bolt_picking_vision.aruco_plane_utils import (
     get_aruco_dictionary,
     is_within_workspace_xy_m,
     MarkerPositionSmoother,
+    Plane3DCam,
+    project_obb_axis_yaw_rad,
     project_pixel_to_plane_cam_m,
     select_consistent_three_marker_poses,
     transform_point_with_quaternion_m,
@@ -27,6 +29,28 @@ import yaml
 
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 ARUCO_PARAMS_PATH = PACKAGE_ROOT / 'config' / 'aruco_plane_params.yaml'
+
+
+def test_obb_axis_projection_accounts_for_camera_geometry() -> None:
+    """カメラ内部パラメータと TF を使い OBB 長軸をベース方位角へ変換する."""
+    intrinsics = CameraIntrinsics(
+        camera_matrix=np.array([[100.0, 0, 0], [0, 200.0, 0], [0, 0, 1]]),
+        dist_coeffs=np.zeros(5), width_px=640, height_px=480,
+    )
+    plane = Plane3DCam(
+        normal_cam=np.array([0.0, 0.0, 1.0]), d_m=-1.0,
+        marker_ids=(0, 1, 2), triangle_area_m2=1.0, max_normal_angle_deg=0.0,
+    )
+    yaw = project_obb_axis_yaw_rad(
+        100.0, 100.0, 40.0, math.pi / 4, intrinsics, plane, 0.0,
+        0.1, 2.0, (0.0, 0.0, 0.0),
+        (0.0, 0.0, math.sin(math.pi / 8), math.cos(math.pi / 8)),
+    )
+    assert yaw == pytest.approx(math.atan2(0.5, 1.0) + math.pi / 4)
+    assert project_obb_axis_yaw_rad(
+        100.0, 100.0, 0.0, 0.0, intrinsics, plane, 0.0,
+        0.1, 2.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0),
+    ) is None
 
 
 def _make_tilted_camera_setup() -> tuple[

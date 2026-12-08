@@ -8,6 +8,7 @@ from bolt_picking_control.bolt_picker_utils import (
     BoltTargetRootM,
     build_capture_step,
     build_pick_and_place_steps,
+    compute_pick_rotation_deg,
     MOTION_TYPE_MOVJ_ANGLE,
     MOTION_TYPE_MOVJ_XYZ,
     MOTION_TYPE_MOVL_XYZ,
@@ -156,6 +157,8 @@ class BoltPickerNode(Node):
         self.declare_parameter('pick.fixed_pick_z_m', 0.004)
         self.declare_parameter('pick.approach_offset_z_m', 0.060)
         self.declare_parameter('pick.r_deg', 0.0)
+        self.declare_parameter('pick.use_detected_angle', False)
+        self.declare_parameter('pick.angle_offset_deg', 0.0)
 
         self.declare_parameter('place.x_root_m', 0.120)
         self.declare_parameter('place.y_root_m', -0.180)
@@ -249,6 +252,8 @@ class BoltPickerNode(Node):
             fixed_pick_z_m=float(self.get_parameter('pick.fixed_pick_z_m').value),
             pick_approach_offset_z_m=float(self.get_parameter('pick.approach_offset_z_m').value),
             pick_r_deg=float(self.get_parameter('pick.r_deg').value),
+            use_detected_angle=bool(self.get_parameter('pick.use_detected_angle').value),
+            pick_angle_offset_deg=float(self.get_parameter('pick.angle_offset_deg').value),
             place_x_root_m=float(self.get_parameter('place.x_root_m').value),
             place_y_root_m=float(self.get_parameter('place.y_root_m').value),
             place_z_root_m=float(self.get_parameter('place.z_root_m').value),
@@ -523,15 +528,29 @@ class BoltPickerNode(Node):
                 continue
 
             empty_count = 0
-            candidates = [
-                BoltTargetRootM(
+            if self._pick_config.use_detected_angle and frame_id != self._expected_frame_id:
+                return None, 'error', '検出角を使うには正しいボルト座標フレームが必要です'
+            candidates = []
+            for pose in msg.poses:
+                r_deg = self._pick_config.pick_r_deg
+                if self._pick_config.use_detected_angle:
+                    q = pose.orientation
+                    r_deg = compute_pick_rotation_deg(
+                        float(pose.position.x), float(pose.position.y),
+                        (float(q.x), float(q.y), float(q.z), float(q.w)),
+                        self._pick_config.pick_angle_offset_deg,
+                        self._pick_config.pick_r_deg,
+                        self._kinematics,
+                    )
+                    if r_deg is None:
+                        self.get_logger().warning('ボルトの向きまたは R 軸角度が不正です')
+                        continue
+                candidates.append(BoltTargetRootM(
                     x_m=float(pose.position.x),
                     y_m=float(pose.position.y),
                     z_m=float(pose.position.z),
-                    r_deg=self._pick_config.pick_r_deg,
-                )
-                for pose in msg.poses
-            ]
+                    r_deg=r_deg,
+                ))
             target_bolt = select_target_bolt(candidates, strategy=self._selection_strategy)
             if target_bolt is None:
                 return None, 'error', '受信したボルト座標に有効な有限値が含まれていません'

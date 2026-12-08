@@ -8,6 +8,7 @@ from bolt_picking_control.bolt_picker_utils import (
     build_capture_step,
     build_pick_and_place_steps,
     compute_dobot_ik_deg,
+    compute_pick_rotation_deg,
     convert_root_tip_m_to_dobot_ptp_mm,
     is_within_joint_limits_deg,
     is_within_workspace_root_m,
@@ -106,6 +107,28 @@ def test_select_target_bolt() -> None:
 
     with pytest.raises(ValueError):
         select_target_bolt(candidates, strategy='unknown')
+
+
+def test_detected_axis_rotation_and_pick_steps() -> None:
+    """長軸と第1軸から R 角を求め、ピックの各ステップへ伝える."""
+    kin = RobotKinematicsConfig()
+    yaw = math.radians(120.0)
+    q = (0.0, 0.0, math.sin(yaw / 2), math.cos(yaw / 2))
+    r_deg = compute_pick_rotation_deg(0.2, 0.0, q, 0.0, 0.0, kin)
+    assert r_deg == pytest.approx(-60.0)
+    assert compute_pick_rotation_deg(0.2, 0.0, (0, 0, 0, 0), 0, 0, kin) is None
+    narrow = RobotKinematicsConfig(axis_4_min_deg=10.0, axis_4_max_deg=20.0)
+    assert compute_pick_rotation_deg(0.2, 0.0, q, 0, 0, narrow) is None
+    steps, reason = build_pick_and_place_steps(
+        BoltTargetRootM(0.185, 0.0325, 0.006, r_deg),
+        PickAndPlaceConfig(use_detected_angle=True), kin,
+    )
+    assert reason == 'OK'
+    assert steps is not None
+    for step in steps:
+        if step.name in ('move_to_pick_approach', 'move_to_pick', 'lift_after_pick'):
+            assert step.target_pose is not None
+            assert step.target_pose[3] == pytest.approx(-60.0)
 
 
 def test_build_capture_step() -> None:

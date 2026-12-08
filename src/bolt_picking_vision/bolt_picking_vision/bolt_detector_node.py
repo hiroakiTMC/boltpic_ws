@@ -83,6 +83,8 @@ class BoltDetectorNode(Node):
             model_path=self._model_path,
             text_prompts=self._text_prompts,
         )
+        if getattr(self._model, 'task', None) != 'obb':
+            raise ValueError('OBB モデルが必要です。yolo.model_path を確認してください')
         self.get_logger().info('YOLO モデルの読み込みが完了しました')
 
         self._detections_pub = self.create_publisher(Detection2DArray, detections_topic, 10)
@@ -107,6 +109,9 @@ class BoltDetectorNode(Node):
             det_msg.header = header
             det_msg.bbox.center.position.x = det.center_x_px
             det_msg.bbox.center.position.y = det.center_y_px
+            if det.angle_rad is None:
+                raise ValueError('OBB 角度がありません')
+            det_msg.bbox.center.theta = det.angle_rad
             det_msg.bbox.size_x = det.width_px
             det_msg.bbox.size_y = det.height_px
 

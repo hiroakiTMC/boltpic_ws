@@ -510,6 +510,44 @@ def transform_point_with_quaternion_m(
     return (float(out[0]), float(out[1]), float(out[2]))
 
 
+def project_obb_axis_yaw_rad(
+    u_px: float,
+    v_px: float,
+    length_px: float,
+    angle_rad: float,
+    intrinsics: CameraIntrinsics,
+    plane_cam: Plane3DCam,
+    plane_height_offset_m: float,
+    min_depth_m: float,
+    max_depth_m: float,
+    translation_m: Sequence[float],
+    quaternion_xyzw: Sequence[float],
+) -> float | None:
+    """画像上の OBB 長軸を平面に投影し、変換先フレームの方位角を求める."""
+    if not all(math.isfinite(v) for v in (u_px, v_px, length_px, angle_rad)):
+        return None
+    if length_px <= 0.0:
+        return None
+    dx_px = 0.5 * length_px * math.cos(angle_rad)
+    dy_px = 0.5 * length_px * math.sin(angle_rad)
+    points = []
+    for sign in (-1.0, 1.0):
+        point_cam = project_pixel_to_plane_cam_m(
+            u_px + sign * dx_px, v_px + sign * dy_px,
+            intrinsics, plane_cam, plane_height_offset_m, min_depth_m, max_depth_m,
+        )
+        if point_cam is None:
+            return None
+        points.append(transform_point_with_quaternion_m(
+            point_cam, translation_m, quaternion_xyzw,
+        ))
+    dx_m = points[1][0] - points[0][0]
+    dy_m = points[1][1] - points[0][1]
+    if not math.isfinite(dx_m) or not math.isfinite(dy_m) or math.hypot(dx_m, dy_m) < 1e-6:
+        return None
+    return math.atan2(dy_m, dx_m)
+
+
 def is_within_workspace_xy_m(
     x_m: float,
     y_m: float,

@@ -1,5 +1,7 @@
 """BoltPickerNode の連続ピッキングループ・異常停止制御の統合単体テスト."""
 
+from dataclasses import replace
+import math
 import threading
 import time
 
@@ -48,6 +50,38 @@ def _create_test_node(monkeypatch: pytest.MonkeyPatch) -> BoltPickerNode:
     )
     monkeypatch.setattr(node, '_wait_for_servers', lambda: (True, 'OK'))
     return node
+
+
+@pytest.mark.parametrize('use_detected_angle, expected_deg', [(False, 15.0), (True, -60.0)])
+def test_target_rotation_is_selected(
+    monkeypatch: pytest.MonkeyPatch, use_detected_angle: bool, expected_deg: float,
+) -> None:
+    """設定に応じて固定角または検出姿勢の角度をターゲットへ渡す."""
+    rclpy.init()
+    node = _create_test_node(monkeypatch)
+    node._pick_config = replace(
+        node._pick_config, use_detected_angle=use_detected_angle, pick_r_deg=15.0,
+    )
+    msg = _make_pose_array([(0.2, 0.0, 0.006)])
+    yaw_rad = math.radians(120.0)
+    msg.poses[0].orientation.z = math.sin(yaw_rad / 2.0)
+    msg.poses[0].orientation.w = math.cos(yaw_rad / 2.0)
+
+    def feed_pose() -> None:
+        time.sleep(0.02)
+        node._on_bolt_poses(msg)
+
+    thread = threading.Thread(target=feed_pose)
+    try:
+        thread.start()
+        target, outcome, _ = node._wait_for_target_bolt()
+        assert outcome == 'detected'
+        assert target is not None
+        assert target.r_deg == pytest.approx(expected_deg)
+    finally:
+        thread.join()
+        node.destroy_node()
+        rclpy.shutdown()
 
 
 def test_picking_loop_repeats_until_no_bolts_and_opens_gripper_first(

@@ -1,5 +1,7 @@
 """3 個の ArUco マーカによる 3 点平面推定と TF2 変換でボルト 3D 位置を配信するノード."""
 
+import math
+
 from bolt_picking_vision.aruco_plane_utils import (
     ArucoMarkerPoseCam,
     BoltPose3D,
@@ -9,6 +11,7 @@ from bolt_picking_vision.aruco_plane_utils import (
     is_within_workspace_xy_m,
     MarkerPositionSmoother,
     Plane3DCam,
+    project_obb_axis_yaw_rad,
     project_pixel_to_plane_cam_m,
     transform_point_with_quaternion_m,
 )
@@ -427,12 +430,33 @@ class BoltPoseEstimatorNode(Node):
                 )
                 continue
 
+            yaw_base_rad = project_obb_axis_yaw_rad(
+                u_px=u_px,
+                v_px=v_px,
+                length_px=float(det.bbox.size_x),
+                angle_rad=float(det.bbox.center.theta),
+                intrinsics=self._intrinsics,
+                plane_cam=self._latest_plane_cam,
+                plane_height_offset_m=self._plane_height_offset_m,
+                min_depth_m=self._min_depth_m,
+                max_depth_m=self._max_depth_m,
+                translation_m=trans_m,
+                quaternion_xyzw=quat_xyzw,
+            )
+            if yaw_base_rad is None:
+                self.get_logger().warning(
+                    'OBB 長軸の平面投影に失敗したため除外します',
+                    throttle_duration_sec=2.0,
+                )
+                continue
+
             out_z_m = self._fixed_pick_z_m if self._use_fixed_pick_z else bz_m
             pose_msg = Pose()
             pose_msg.position.x = bx_m
             pose_msg.position.y = by_m
             pose_msg.position.z = out_z_m
-            pose_msg.orientation.w = 1.0
+            pose_msg.orientation.z = math.sin(yaw_base_rad / 2.0)
+            pose_msg.orientation.w = math.cos(yaw_base_rad / 2.0)
             pose_array.poses.append(pose_msg)
 
             bolt_poses_3d.append(
@@ -446,6 +470,14 @@ class BoltPoseEstimatorNode(Node):
                 )
             )
 
+        if not pose_array.poses:
+            self.get_logger().warning(
+                '検出結果から有効な姿勢を生成できないため配信せず、制御をタイムアウトさせます',
+                throttle_duration_sec=2.0,
+            )
+            self._latest_bolt_poses = []
+            self._publish_rviz_markers(msg.header.stamp, now_ns=now_ns)
+            return
         self._bolt_poses_pub.publish(pose_array)
         self._latest_bolt_poses = bolt_poses_3d
         self._publish_rviz_markers(msg.header.stamp, now_ns=now_ns)

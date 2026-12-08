@@ -197,6 +197,15 @@ ros2 launch bolt_picking_control move_to_capture.launch.py
 
 ### 6. ボルトピッキングノード群の起動（実機）
 
+角度付きボックスを使用する場合は、[yolo_params.yaml](src/bolt_picking_vision/config/yolo_params.yaml)
+の `yolo.model_path` に OBB 学習済みモデルを指定してください。通常の検出モデルは使用できません。
+推定したボルト長軸をピック時の R 軸に反映するには、
+[bolt_picker_params.yaml](src/bolt_picking_control/config/bolt_picker_params.yaml) の
+`pick.use_detected_angle` を `true` にします。初期値は `false` で、従来の `pick.r_deg` を使います。
+`pick.angle_offset_deg` はグリッパの取付角補正です。
+R 軸の指令規約・符号・取付角は実機で未検証のため、有効化する前に安全な高さで低速・単発の確認を行ってください。
+OBB には 180 度の向きの曖昧さがあり、ボルトの頭側と先端側は区別できません。
+
 ロボット底面と同じ高さの作業面にボルトケースおよび 3 個の ArUco マーカ（`DICT_4X4_50`、ID: `0, 1, 2`、黒枠 1 辺 `25mm`）を配置し、それぞれ別のターミナルで `source /opt/ros/humble/setup.bash` および `source install/setup.bash` を実行したうえで起動します。実機では各ノードに **`use_sim_time:=false`** を指定してください。
 
 ```bash

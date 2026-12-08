@@ -74,6 +74,9 @@ bolt_picker:
       fixed_pick_z_m: 0.004
       approach_offset_z_m: 0.060
       r_deg: 0.0
+      # 実機の R 軸規約とグリッパ取付角の整合確認済み。検出角をピック姿勢に反映する
+      use_detected_angle: true
+      angle_offset_deg: 0.0
 
     # プレース位置設定（magician_root_link 基準 [m, deg]、ボルトケース・ArUco マーカ外）
     place:
