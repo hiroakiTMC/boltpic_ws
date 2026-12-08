@@ -25,6 +25,7 @@ setup(
     entry_points={
         'console_scripts': [
             'bolt_picker = bolt_picking_control.bolt_picker_node:main',
+            'move_to_capture = bolt_picking_control.capture_pose_mover_node:main',
         ],
     },
 )

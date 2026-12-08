@@ -183,7 +183,19 @@ ros2 service call /PTP_action/_action/cancel_goal action_msgs/srv/CancelGoal
 rqt -s dobot_control_panel
 ```
 
-### 5. ボルトピッキングノード群の起動（実機）
+### 5. 撮影位置への単発移動（ピッキングなし）
+
+実機制御スタックの起動とホーミングが完了した後、ピッキングノードが起動していない状態で別ターミナルから次を実行します。ピッキングやグリッパ制御は行わず、撮影姿勢への移動完了後に終了します。移動目標は `bolt_picker_params.yaml` の `capture.*` 設定を使用します。
+
+```bash
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 launch bolt_picking_control move_to_capture.launch.py
+```
+
+ロボット周囲を安全な状態にし、他のノードから同時に移動指令を送っていないことを確認してから実行してください。
+
+### 6. ボルトピッキングノード群の起動（実機）
 
 ロボット底面と同じ高さの作業面にボルトケースおよび 3 個の ArUco マーカ（`DICT_4X4_50`、ID: `0, 1, 2`、黒枠 1 辺 `25mm`）を配置し、それぞれ別のターミナルで `source /opt/ros/humble/setup.bash` および `source install/setup.bash` を実行したうえで起動します。実機では各ノードに **`use_sim_time:=false`** を指定してください。
 
@@ -226,7 +238,7 @@ ros2 service call /start_picking std_srvs/srv/Trigger "{}"
 ros2 service call /stop_picking std_srvs/srv/Trigger "{}"
 ```
 
-### 6. 実機実行前の確認・調整ポイント
+### 7. 実機実行前の確認・調整ポイント
 
 - **ロボットモデルとカメラの TF 接続と取付微調整**: `dobot_real.launch.py`（および単体の `dobot_real_tf.launch.py`）は、`dobot_magician_camera.urdf.xacro` を `use_mimic:=true use_realsense_driver:=true` で展開した `robot_state_publisher` を起動します。これにより `dobot_state_updater` が配信する 5 関節の `/joint_states` から平行リンク（`magician_joint_mimic_1` / `magician_joint_mimic_2`）を含めた `magician_root_link` → `magician_link_4` → `camera_mount_link` → `camera_link`（D435 Depth/Left IR 原点）の TF が配信され、`realsense2_camera` が配信する `camera_link` → `camera_color_frame` → `camera_color_optical_frame` と接続されます。実機のカメラブラケット取付位置に微差がある場合は、`dobot_real.launch.py` の引数（`camera_x_m`, `camera_y_m`, `camera_z_m`, `camera_pitch_rad` 等）で調整し、`ros2 run tf2_ros tf2_echo magician_root_link camera_color_optical_frame` で確認してください。
 - **ツールオフセット・ピッキング高さ・プレース位置**: 実機のグリッパ治具やケース厚みに合わせて、[bolt_picker_params.yaml](src/bolt_picking_control/config/bolt_picker_params.yaml)（`robot.tool_radial_offset_m`, `robot.tool_z_offset_m`, `pick.fixed_pick_z_m`, `place.*`, `gripper.keep_compressor_running`）および [aruco_plane_params.yaml](src/bolt_picking_vision/config/aruco_plane_params.yaml)（`plane.plane_height_offset_m`, `pick.fixed_pick_z_m`）を確認・調整してください。なお `dobot_magician_control_system.launch.py` は起動時に `set_tool_null` でファームウェア側のエンドエフェクタオフセットを `(0, 0, 0)` に初期化します。

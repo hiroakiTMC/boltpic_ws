@@ -75,7 +75,6 @@ def generate_launch_description() -> LaunchDescription:
         PythonLaunchDescriptionSource(
             os.path.join(
                 dobot_bringup_share,
-                'launch',
                 'dobot_magician_control_system.launch.py',
             )
         ),

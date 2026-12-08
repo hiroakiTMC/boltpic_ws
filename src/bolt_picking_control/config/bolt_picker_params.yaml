@@ -41,7 +41,7 @@ bolt_picker:
       # magician_link_4 原点から 2 指グリッパ先端までのオフセット [m]
       # （実機でファームウェア側ツールオフセットを有効化する場合は 0.0 へ調整）
       tool_radial_offset_m: 0.060
-      tool_z_offset_m: -0.105
+      tool_z_offset_m: -0.095
       axis_1_min_deg: -125.0
       axis_1_max_deg: 125.0
       axis_2_min_deg: -5.0
